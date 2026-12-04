@@ -103,6 +103,24 @@ func Validate() error {
 	if !RedisTLSEnabled && (RedisTLSServerName != "" || RedisTLSCAFile != "" || RedisTLSInsecureSkipVerify) {
 		problems = append(problems, "Redis TLS options require REDIS_TLS_ENABLED=true")
 	}
+	problems = appendTOTPProblems(problems)
+	if len(EncryptionKey) != 32 {
+		problems = append(problems, "HERALD_TOTP_ENCRYPTION_KEY must be exactly 32 bytes")
+	}
+	if RateLimitPerSubject <= 0 {
+		problems = append(problems, "RATE_LIMIT_PER_SUBJECT must be positive")
+	}
+	if RateLimitPerIP <= 0 {
+		problems = append(problems, "RATE_LIMIT_PER_IP must be positive")
+	}
+	problems = appendHMACKeyProblems(problems)
+	if len(problems) > 0 {
+		return fmt.Errorf("invalid configuration: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+func appendTOTPProblems(problems []string) []string {
 	if strings.TrimSpace(TOTPIssuer) == "" {
 		problems = append(problems, "TOTP_ISSUER must not be empty")
 	}
@@ -118,15 +136,10 @@ func Validate() error {
 	if EnrollTTL <= 0 {
 		problems = append(problems, "ENROLL_TTL must be positive")
 	}
-	if len(EncryptionKey) != 32 {
-		problems = append(problems, "HERALD_TOTP_ENCRYPTION_KEY must be exactly 32 bytes")
-	}
-	if RateLimitPerSubject <= 0 {
-		problems = append(problems, "RATE_LIMIT_PER_SUBJECT must be positive")
-	}
-	if RateLimitPerIP <= 0 {
-		problems = append(problems, "RATE_LIMIT_PER_IP must be positive")
-	}
+	return problems
+}
+
+func appendHMACKeyProblems(problems []string) []string {
 	if HMACKeysJSON != "" {
 		if len(hmacKeysMap) == 0 {
 			problems = append(problems, "HERALD_TOTP_HMAC_KEYS must contain at least one key")
@@ -143,10 +156,7 @@ func Validate() error {
 			}
 		}
 	}
-	if len(problems) > 0 {
-		return fmt.Errorf("invalid configuration: %s", strings.Join(problems, "; "))
-	}
-	return nil
+	return problems
 }
 
 // ParseBoolEnv reads an env var as bool: "true"/"1"/"yes" (case-insensitive) = true, "false"/"0"/etc = false, empty = defaultVal.
