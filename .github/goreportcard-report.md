@@ -1,11 +1,11 @@
 # Go Report Card
 
-**Grade: A+** (97.8%)
+**Grade: A+** (98.1%)
 
 | Metric | Value |
 | ------ | ----- |
 | Files | 43 |
-| Issues | 8 |
+| Issues | 7 |
 
 ## Checks
 
@@ -13,7 +13,7 @@
 | ----- | ----- |
 | gofmt | 100% |
 | go_vet | 100% |
-| gocyclo | 81% |
+| gocyclo | 83% |
 | ineffassign | 100% |
 | license | 100% |
 | misspell | 100% |
@@ -22,14 +22,8 @@
 
 ### gocyclo
 
-- `internal/handler/failure_paths_test.go`
-  - Line 99: cyclomatic complexity 32 for function TestVerifyAndRevokeStorageFailures
-  - Line 23: cyclomatic complexity 26 for function TestEnrollmentConflictsAndCommitFailures
-  - Line 176: cyclomatic complexity 17 for function TestBackupVerificationRejectsChallengeClaimedAfterPrecheck
 - `main_test.go`
   - Line 143: cyclomatic complexity 24 for function TestMainBoundsShutdownWhileEnrollmentEntropyIsBlocked
-- `internal/handler/verify.go`
-  - Line 39: cyclomatic complexity 24 for function Verify
 - `pkg/heraldtotp/client_test.go`
   - Line 138: cyclomatic complexity 20 for function TestClient_Status_Verify_Revoke
 - `internal/handler/enroll.go`
@@ -41,6 +35,10 @@
   - Line 65: cyclomatic complexity 18 for function verify
 - `internal/handler/confirm_rate_limit_test.go`
   - Line 20: cyclomatic complexity 38 for function TestEnrollConfirmRateLimitsBeforeCredentialMutation
+- `internal/handler/failure_paths_test.go`
+  - Line 99: cyclomatic complexity 32 for function TestVerifyAndRevokeStorageFailures
+  - Line 23: cyclomatic complexity 26 for function TestEnrollmentConflictsAndCommitFailures
+  - Line 176: cyclomatic complexity 17 for function TestBackupVerificationRejectsChallengeClaimedAfterPrecheck
 
 ---
 

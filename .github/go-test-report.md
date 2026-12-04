@@ -17,7 +17,7 @@
 | --- | --- | --- | --- | --- |
 | . | pass | 4 | 0 | 100.00% |
 | internal/config | pass | 12 | 0 | 100.00% |
-| internal/handler | pass | 48 | 0 | 98.68% |
+| internal/handler | pass | 48 | 0 | 98.70% |
 | internal/metrics | pass | 2 | 0 | 100.00% |
 | internal/redistls | pass | 4 | 0 | 100.00% |
 | internal/requestauth | pass | 6 | 0 | 100.00% |
