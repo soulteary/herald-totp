@@ -7,9 +7,9 @@
     "skipped": 5
   },
   "coverage": {
-    "covered_statements": 885,
-    "total_statements": 900,
-    "percentage": 98.33,
+    "covered_statements": 886,
+    "total_statements": 901,
+    "percentage": 98.34,
     "threshold": 0
   },
   "packages": [

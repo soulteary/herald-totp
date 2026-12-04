@@ -1,11 +1,11 @@
 # Go Report Card
 
-**Grade: A+** (98.1%)
+**Grade: A+** (98.6%)
 
 | Metric | Value |
 | ------ | ----- |
 | Files | 43 |
-| Issues | 7 |
+| Issues | 5 |
 
 ## Checks
 
@@ -13,7 +13,7 @@
 | ----- | ----- |
 | gofmt | 100% |
 | go_vet | 100% |
-| gocyclo | 83% |
+| gocyclo | 88% |
 | ineffassign | 100% |
 | license | 100% |
 | misspell | 100% |
@@ -26,8 +26,6 @@
   - Line 143: cyclomatic complexity 24 for function TestMainBoundsShutdownWhileEnrollmentEntropyIsBlocked
 - `pkg/heraldtotp/client_test.go`
   - Line 138: cyclomatic complexity 20 for function TestClient_Status_Verify_Revoke
-- `internal/handler/enroll.go`
-  - Line 127: cyclomatic complexity 20 for function EnrollConfirm
 - `internal/store/store.go`
   - Line 327: cyclomatic complexity 19 for function (*Store).ConfirmEnrollment
   - Line 483: cyclomatic complexity 17 for function (*Store).ConsumeBackupCodeAndClaimChallenge
@@ -35,10 +33,6 @@
   - Line 65: cyclomatic complexity 18 for function verify
 - `internal/handler/confirm_rate_limit_test.go`
   - Line 20: cyclomatic complexity 38 for function TestEnrollConfirmRateLimitsBeforeCredentialMutation
-- `internal/handler/failure_paths_test.go`
-  - Line 99: cyclomatic complexity 32 for function TestVerifyAndRevokeStorageFailures
-  - Line 23: cyclomatic complexity 26 for function TestEnrollmentConflictsAndCommitFailures
-  - Line 176: cyclomatic complexity 17 for function TestBackupVerificationRejectsChallengeClaimedAfterPrecheck
 
 ---
 
