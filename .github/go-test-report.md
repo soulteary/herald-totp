@@ -8,7 +8,7 @@
 | Passed | 158 |
 | Failed | 0 |
 | Skipped | 5 |
-| Coverage | 98.32% |
+| Coverage | 98.33% |
 | Threshold | 0.00% |
 
 ### Packages
