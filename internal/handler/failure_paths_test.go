@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/alicebob/miniredis/v2/server"
 	"github.com/gofiber/fiber/v3"
 	pqtotp "github.com/pquerna/otp/totp"
@@ -49,12 +50,7 @@ func TestEnrollmentConflictsAndCommitFailures(t *testing.T) {
 			body := `{"subject":"failure-user"}`
 			if strings.HasPrefix(scenario, "confirm") {
 				path = "/confirm"
-				code, err := pqtotp.GenerateCode(seed, time.Now())
-				if err != nil {
-					t.Fatal(err)
-				}
-				encoded, _ := json.Marshal(EnrollConfirmRequest{EnrollID: enrollment.EnrollID, Code: code})
-				body = string(encoded)
+				body = makeEnrollmentConfirmationBody(t, seed, enrollment.EnrollID)
 			}
 			if scenario == "confirm expired index" {
 				mr.Del("totp:enroll_subject:" + enrollment.Subject)
@@ -63,7 +59,7 @@ func TestEnrollmentConflictsAndCommitFailures(t *testing.T) {
 			if strings.Contains(scenario, "storage failure") {
 				want = http.StatusInternalServerError
 				mr.Server().SetPreHook(func(peer *server.Peer, cmd string, args ...string) bool {
-					if strings.EqualFold(cmd, "WATCH") || (strings.EqualFold(cmd, "EVALSHA") && len(args) > 2 && strings.HasPrefix(args[2], "totp:enroll:")) || (strings.EqualFold(cmd, "EVAL") && len(args) > 2 && strings.HasPrefix(args[2], "totp:enroll:")) {
+					if strings.EqualFold(cmd, "WATCH") || (storageScriptCall(cmd, args) && strings.HasPrefix(args[2], "totp:enroll:")) {
 						peer.WriteError("ERR injected persistence failure")
 						return true
 					}
@@ -73,27 +69,22 @@ func TestEnrollmentConflictsAndCommitFailures(t *testing.T) {
 			app := fiber.New()
 			app.Post("/start", EnrollStart(st, log))
 			app.Post("/confirm", EnrollConfirm(st, log))
-			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = resp.Body.Close() }()
-			if resp.StatusCode != want {
-				t.Fatalf("status=%d, want %d for %s", resp.StatusCode, want, scenario)
-			}
-			if strings.Contains(scenario, "storage failure") {
-				var out ErrorResponse
-				if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-					t.Fatal(err)
-				}
-				if out.OK || out.Reason != "internal_error" {
-					t.Fatalf("response=%+v", out)
-				}
-			}
+			checkStorageFailureResponse(t, app, path, body, scenario, want)
 		})
 	}
+}
+
+func makeEnrollmentConfirmationBody(t *testing.T, seed, enrollmentID string) string {
+	t.Helper()
+	code, err := pqtotp.GenerateCode(seed, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(EnrollConfirmRequest{EnrollID: enrollmentID, Code: code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
 }
 
 func TestVerifyAndRevokeStorageFailures(t *testing.T) {
@@ -123,20 +114,7 @@ func TestVerifyAndRevokeStorageFailures(t *testing.T) {
 				challenge = "failure-challenge"
 			}
 			mr.Server().SetPreHook(func(peer *server.Peer, cmd string, args ...string) bool {
-				fail := scenario == "credential read" && strings.EqualFold(cmd, "GET") && len(args) > 0 && args[0] == "totp:cred:failure-user"
-				if scenario == "counter commit" && strings.EqualFold(cmd, "WATCH") {
-					fail = true
-				}
-				if scenario == "revoke commit" && (strings.EqualFold(cmd, "EVAL") || strings.EqualFold(cmd, "EVALSHA")) && len(args) > 2 && args[2] == "totp:cred:failure-user" {
-					fail = true
-				}
-				if scenario == "IP rate counter" && (strings.EqualFold(cmd, "EVAL") || strings.EqualFold(cmd, "EVALSHA")) && len(args) > 2 && strings.HasPrefix(args[2], "totp:rate:ip:") {
-					fail = true
-				}
-				if scenario == "backup challenge recheck" && strings.EqualFold(cmd, "EXISTS") && len(args) > 0 && args[0] == "totp:ch_used:failure-challenge" {
-					challengeReads++
-					fail = challengeReads > 1
-				}
+				fail := failVerificationStorage(scenario, cmd, args, &challengeReads)
 				if fail {
 					peer.WriteError("ERR injected storage failure")
 					return true
@@ -152,24 +130,54 @@ func TestVerifyAndRevokeStorageFailures(t *testing.T) {
 				path = "/revoke"
 				body = []byte(`{"subject":"failure-user"}`)
 			}
-			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(body)))
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = resp.Body.Close() }()
-			if resp.StatusCode != http.StatusInternalServerError {
-				t.Fatalf("status=%d, want 500", resp.StatusCode)
-			}
-			var out ErrorResponse
-			if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-				t.Fatal(err)
-			}
-			if out.OK || out.Reason != "internal_error" {
-				t.Fatalf("response=%+v", out)
-			}
+			checkStorageFailureResponse(t, app, path, string(body), scenario, http.StatusInternalServerError)
 		})
+	}
+}
+
+func storageScriptCall(cmd string, args []string) bool {
+	return len(args) > 2 && (strings.EqualFold(cmd, "EVAL") || strings.EqualFold(cmd, "EVALSHA"))
+}
+
+func failVerificationStorage(scenario, cmd string, args []string, challengeReads *int) bool {
+	switch scenario {
+	case "credential read":
+		return strings.EqualFold(cmd, "GET") && len(args) > 0 && args[0] == "totp:cred:failure-user"
+	case "counter commit":
+		return strings.EqualFold(cmd, "WATCH")
+	case "revoke commit":
+		return storageScriptCall(cmd, args) && args[2] == "totp:cred:failure-user"
+	case "IP rate counter":
+		return storageScriptCall(cmd, args) && strings.HasPrefix(args[2], "totp:rate:ip:")
+	case "backup challenge recheck":
+		if strings.EqualFold(cmd, "EXISTS") && len(args) > 0 && args[0] == "totp:ch_used:failure-challenge" {
+			(*challengeReads)++
+			return *challengeReads > 1
+		}
+	}
+	return false
+}
+
+func checkStorageFailureResponse(t *testing.T, app *fiber.App, path, body, scenario string, want int) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != want {
+		t.Fatalf("status=%d, want %d for %s", resp.StatusCode, want, scenario)
+	}
+	if want == http.StatusInternalServerError {
+		var out ErrorResponse
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		if out.OK || out.Reason != "internal_error" {
+			t.Fatalf("response=%+v", out)
+		}
 	}
 }
 
@@ -190,16 +198,7 @@ func TestBackupVerificationRejectsChallengeClaimedAfterPrecheck(t *testing.T) {
 	if err := st.SaveBackupCodes(context.Background(), "racing-subject", []store.BackupCodeEntry{{CodeHash: secure.GetSHA256Hash(normalizeBackupCode(code))}}); err != nil {
 		t.Fatal(err)
 	}
-	var reads atomic.Int32
-	mr.Server().SetPreHook(func(peer *server.Peer, command string, args ...string) bool {
-		if strings.EqualFold(command, "EXISTS") && len(args) > 0 && args[0] == "totp:ch_used:racing-challenge" && reads.Add(1) == 2 {
-			if err := mr.Set(args[0], "1"); err != nil {
-				peer.WriteError("ERR concurrent claim injection failed")
-				return true
-			}
-		}
-		return false
-	})
+	claimChallengeAfterFirstRead(mr, "totp:ch_used:racing-challenge")
 	app := fiber.New()
 	app.Post("/verify", Verify(st, log))
 	payload, _ := json.Marshal(VerifyRequest{Subject: "racing-subject", Code: code, ChallengeID: "racing-challenge"})
@@ -221,4 +220,17 @@ func TestBackupVerificationRejectsChallengeClaimedAfterPrecheck(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].UsedAt != 0 {
 		t.Fatalf("rejected replay consumed backup code: %+v %v", entries, err)
 	}
+}
+
+func claimChallengeAfterFirstRead(mr *miniredis.Miniredis, key string) {
+	var reads atomic.Int32
+	mr.Server().SetPreHook(func(peer *server.Peer, command string, args ...string) bool {
+		if strings.EqualFold(command, "EXISTS") && len(args) > 0 && args[0] == key && reads.Add(1) == 2 {
+			if err := mr.Set(args[0], "1"); err != nil {
+				peer.WriteError("ERR concurrent claim injection failed")
+				return true
+			}
+		}
+		return false
+	})
 }
