@@ -181,56 +181,60 @@ func EnrollConfirm(st *store.Store, log *logger.Logger) fiber.Handler {
 			return respondBadRequest(c, "invalid", "code verification failed")
 		}
 
-		now := time.Now()
-		cred := &store.Credential{
-			Subject:   e.Subject,
-			SecretEnc: e.SecretEnc,
-			Issuer:    e.Issuer,
-			Label:     e.Label,
-			Period:    e.Period,
-			Digits:    e.Digits,
-			Algo:      "SHA1",
-			Enabled:   true,
-			// The code used to confirm enrollment is itself a consumed TOTP
-			// value. Persist its matched counter so it cannot be reused for an
-			// immediate verification request in the same time window.
-			LastUsedStep: matchedStep,
-			CreatedAt:    now.Unix(),
-			UpdatedAt:    now.Unix(),
-		}
-		// Generate and persist backup codes as part of the enrollment transaction.
-		backupCodes, err := generateBackupCodes(10)
-		if err != nil {
-			log.Warn().Err(err).Msg("enroll confirm: backup code generation failed")
-			metrics.RecordEnrollConfirm("failure")
-			return respondInternalError(c)
-		}
-		entries := make([]store.BackupCodeEntry, len(backupCodes))
-		for i, code := range backupCodes {
-			entries[i] = store.BackupCodeEntry{CodeHash: secure.GetSHA256Hash(normalizeBackupCode(code)), UsedAt: 0}
-		}
-		confirmed, err := st.ConfirmEnrollment(c.Context(), e, cred, entries)
-		if err != nil {
-			if errors.Is(err, store.ErrCredentialExists) {
-				metrics.RecordEnrollConfirm("failure")
-				return respondConflict(c, "already_enrolled", "subject already has a TOTP credential")
-			}
-			log.Warn().Err(err).Msg("enroll confirm: commit failed")
-			metrics.RecordEnrollConfirm("failure")
-			return respondInternalError(c)
-		}
-		if !confirmed {
-			metrics.RecordEnrollConfirm("failure")
-			return respondBadRequest(c, "expired", "enrollment not found, expired, or already confirmed")
-		}
-		metrics.RecordEnrollConfirm("success")
-
-		return c.JSON(EnrollConfirmResponse{
-			Subject:     e.Subject,
-			TotpEnabled: true,
-			BackupCodes: backupCodes,
-		})
+		return commitConfirmedEnrollment(c, st, log, e, matchedStep)
 	}
+}
+
+func commitConfirmedEnrollment(c fiber.Ctx, st *store.Store, log *logger.Logger, e *store.Enrollment, matchedStep int64) error {
+	now := time.Now()
+	cred := &store.Credential{
+		Subject:   e.Subject,
+		SecretEnc: e.SecretEnc,
+		Issuer:    e.Issuer,
+		Label:     e.Label,
+		Period:    e.Period,
+		Digits:    e.Digits,
+		Algo:      "SHA1",
+		Enabled:   true,
+		// The code used to confirm enrollment is itself a consumed TOTP
+		// value. Persist its matched counter so it cannot be reused for an
+		// immediate verification request in the same time window.
+		LastUsedStep: matchedStep,
+		CreatedAt:    now.Unix(),
+		UpdatedAt:    now.Unix(),
+	}
+	// Generate and persist backup codes as part of the enrollment transaction.
+	backupCodes, err := generateBackupCodes(10)
+	if err != nil {
+		log.Warn().Err(err).Msg("enroll confirm: backup code generation failed")
+		metrics.RecordEnrollConfirm("failure")
+		return respondInternalError(c)
+	}
+	entries := make([]store.BackupCodeEntry, len(backupCodes))
+	for i, code := range backupCodes {
+		entries[i] = store.BackupCodeEntry{CodeHash: secure.GetSHA256Hash(normalizeBackupCode(code)), UsedAt: 0}
+	}
+	confirmed, err := st.ConfirmEnrollment(c.Context(), e, cred, entries)
+	if err != nil {
+		if errors.Is(err, store.ErrCredentialExists) {
+			metrics.RecordEnrollConfirm("failure")
+			return respondConflict(c, "already_enrolled", "subject already has a TOTP credential")
+		}
+		log.Warn().Err(err).Msg("enroll confirm: commit failed")
+		metrics.RecordEnrollConfirm("failure")
+		return respondInternalError(c)
+	}
+	if !confirmed {
+		metrics.RecordEnrollConfirm("failure")
+		return respondBadRequest(c, "expired", "enrollment not found, expired, or already confirmed")
+	}
+	metrics.RecordEnrollConfirm("success")
+
+	return c.JSON(EnrollConfirmResponse{
+		Subject:     e.Subject,
+		TotpEnabled: true,
+		BackupCodes: backupCodes,
+	})
 }
 
 // normalizeBackupCode uppercases and removes separators.
