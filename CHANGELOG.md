@@ -7,6 +7,10 @@ The project follows [Semantic Versioning](https://semver.org/). Dates use the
 
 ## [Unreleased]
 
+## [2.0.6] - 2026-12-05
+
+The TOTP service and client now use the updated Redis, health-check, metrics, logging, and version modules. [Dependency changes](docs/releases/v2.0.6.md)
+
 ## [2.0.5] - 2026-11-26
 
 ### Dependencies
