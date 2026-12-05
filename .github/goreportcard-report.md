@@ -22,6 +22,8 @@
 
 ### gocyclo
 
+- `internal/handler/confirm_rate_limit_test.go`
+  - Line 20: cyclomatic complexity 38 for function TestEnrollConfirmRateLimitsBeforeCredentialMutation
 - `main_test.go`
   - Line 143: cyclomatic complexity 24 for function TestMainBoundsShutdownWhileEnrollmentEntropyIsBlocked
 - `pkg/heraldtotp/client_test.go`
@@ -31,8 +33,6 @@
   - Line 483: cyclomatic complexity 17 for function (*Store).ConsumeBackupCodeAndClaimChallenge
 - `internal/requestauth/auth.go`
   - Line 65: cyclomatic complexity 18 for function verify
-- `internal/handler/confirm_rate_limit_test.go`
-  - Line 20: cyclomatic complexity 38 for function TestEnrollConfirmRateLimitsBeforeCredentialMutation
 
 ---
 
