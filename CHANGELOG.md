@@ -7,6 +7,10 @@ The project follows [Semantic Versioning](https://semver.org/). Dates use the
 
 ## [Unreleased]
 
+## [2.0.9] - 2026-12-30
+
+Herald TOTP updates its shared Go modules for Redis storage, health checks, logging and metrics. The Redis compatibility job now runs against Redis 8.12.2. [Dependency changes](docs/releases/v2.0.9.md)
+
 ## [2.0.6] - 2026-12-05
 
 The TOTP service and client now use the updated Redis, health-check, metrics, logging, and version modules. [Dependency changes](docs/releases/v2.0.6.md)
